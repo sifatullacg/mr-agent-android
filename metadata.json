@@ -1,0 +1,6 @@
+{
+  "name": "Mr AGENT Command Center",
+  "description": "Termux and LAN peer command center with agent controls, task dispatch, and a customizable command shortcuts toolbar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

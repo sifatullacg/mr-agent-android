@@ -1,0 +1,273 @@
+<!-- Community Feed Section -->
+<section class="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold text-slate-100">Community Feed</h2>
+      <p class="text-xs text-slate-400">Live updates tagged with neighbor neighborhoods</p>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <select
+        id="feed-filter"
+        class="min-h-[38px] rounded-xl border border-tactical-border bg-tactical-surface px-3 text-xs text-slate-200 focus:border-tactical-emerald focus:outline-none"
+      >
+        <option value="ALL">All Categories</option>
+        <option value="Safety Alert">Safety Alert</option>
+        <option value="Traffic">Traffic</option>
+        <option value="Power / Utility">Power / Utility</option>
+        <option value="Local Event">Local Event</option>
+        <option value="Help Needed">Help Needed</option>
+        <option value="General">General</option>
+      </select>
+
+      <button
+        id="btn-open-post"
+        class="min-h-[38px] rounded-xl bg-tactical-emerald px-4 text-xs font-semibold text-slate-950 transition hover:brightness-110"
+      >
+        + New Post
+      </button>
+    </div>
+  </div>
+
+  <!-- Posts Container -->
+  <div id="community-feed" class="grid gap-3 md:grid-cols-2"></div>
+</section>
+
+<!-- New Post Modal -->
+<div
+  id="post-modal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="post-modal-title"
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+>
+  <div class="w-full max-w-lg rounded-2xl border border-tactical-border bg-tactical-surface p-6 shadow-2xl">
+    <div class="flex items-center justify-between border-b border-tactical-border pb-3">
+      <h3 id="post-modal-title" class="text-base font-semibold text-slate-100">Broadcast Neighborhood Update</h3>
+      <button id="btn-close-post" class="rounded-lg p-1.5 text-slate-400 hover:bg-tactical-card hover:text-slate-100">✕</button>
+    </div>
+
+    <form id="post-form" class="mt-4 space-y-4">
+      <!-- Category -->
+      <div>
+        <label for="post-category" class="mb-1.5 block text-xs font-medium text-slate-300">Category</label>
+        <select
+          id="post-category"
+          class="w-full rounded-xl border border-tactical-border bg-tactical-card px-3 py-2.5 text-sm text-slate-100 focus:border-tactical-emerald focus:outline-none"
+        >
+          <option value="General">General</option>
+          <option value="Safety Alert">Safety Alert</option>
+          <option value="Traffic">Traffic</option>
+          <option value="Power / Utility">Power / Utility</option>
+          <option value="Local Event">Local Event</option>
+          <option value="Help Needed">Help Needed</option>
+        </select>
+      </div>
+
+      <!-- Message -->
+      <div>
+        <label for="post-text" class="mb-1.5 block text-xs font-medium text-slate-300">Update</label>
+        <textarea
+          id="post-text"
+          rows="4"
+          maxlength="500"
+          required
+          placeholder="Share a road update, utility notice, safety alert, or local recommendation..."
+          class="w-full rounded-xl border border-tactical-border bg-tactical-card p-3 text-sm text-slate-100 placeholder-slate-500 focus:border-tactical-emerald focus:outline-none"
+        ></textarea>
+      </div>
+
+      <!-- Location Tag Preview + Privacy Toggle -->
+      <div class="flex items-center justify-between rounded-xl border border-tactical-border bg-tactical-card/60 px-3 py-2.5 text-xs">
+        <div class="min-w-0">
+          <span class="text-slate-400">Location tag: </span>
+          <span id="post-area-preview" class="font-medium text-tactical-emerald">Detecting...</span>
+        </div>
+        <label class="flex shrink-0 cursor-pointer items-center gap-1.5 text-slate-300">
+          <input id="post-pin-map" type="checkbox" checked class="accent-tactical-emerald" />
+          <span>Pin on map</span>
+        </label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          id="btn-cancel-post"
+          class="min-h-[40px] rounded-xl border border-tactical-border px-4 text-xs font-medium text-slate-300 hover:bg-tactical-card"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          id="btn-submit-post"
+          class="min-h-[40px] rounded-xl bg-tactical-emerald px-5 text-xs font-semibold text-slate-950 hover:brightness-110"
+        >
+          Publish Update
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  let cachedPosts = [];
+
+  const CATEGORY_STYLES = {
+    "Safety Alert": "border-tactical-danger/40 bg-tactical-danger/10 text-tactical-danger",
+    "Traffic": "border-tactical-amber/40 bg-tactical-amber/10 text-tactical-amber",
+    "Power / Utility": "border-tactical-amber/40 bg-tactical-amber/10 text-tactical-amber",
+    "Local Event": "border-tactical-cyan/40 bg-tactical-cyan/10 text-tactical-cyan",
+    "Help Needed": "border-tactical-emerald/40 bg-tactical-emerald/10 text-tactical-emerald",
+    "General": "border-tactical-border bg-tactical-surface text-slate-300",
+  };
+
+  function timeAgo(iso) {
+    const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  }
+
+  function updateFeedBadge(count) {
+    document.querySelectorAll("[data-feed-count]").forEach((el) => {
+      el.textContent = count;
+    });
+  }
+
+  function renderPosts() {
+    const filter = document.getElementById("feed-filter").value;
+    const container = document.getElementById("community-feed");
+    const visible = filter === "ALL" ? cachedPosts : cachedPosts.filter((p) => p.category === filter);
+
+    updateFeedBadge(cachedPosts.length);
+
+    if (visible.length === 0) {
+      container.innerHTML = `
+        <div class="md:col-span-2 rounded-2xl border border-dashed border-tactical-border bg-tactical-surface/60 p-8 text-center">
+          <p class="text-sm font-medium text-slate-200">No updates in this feed yet</p>
+          <p class="mt-1 text-xs text-slate-400">Share what's happening in ${escapeHtml(currentGeo.area || "your neighborhood")}.</p>
+          <button
+            onclick="openPostModal()"
+            class="mt-4 inline-flex min-h-[40px] items-center rounded-xl bg-tactical-emerald px-4 text-xs font-semibold text-slate-950"
+          >
+            + Post First Update
+          </button>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = visible.map((post) => {
+      const badgeClass = CATEGORY_STYLES[post.category] || CATEGORY_STYLES["General"];
+      return `
+        <article class="rounded-2xl border border-tactical-border bg-tactical-card p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${badgeClass}">
+                ${escapeHtml(post.category)}
+              </span>
+              <span class="font-mono text-[11px] text-slate-400">${timeAgo(post.createdAt)}</span>
+            </div>
+            <p class="mt-3 text-sm leading-relaxed text-slate-200">${escapeHtml(post.text)}</p>
+          </div>
+
+          <div class="flex items-center justify-between border-t border-tactical-border/70 pt-2.5 font-mono text-[11px] text-slate-400">
+            <span class="truncate">📍 ${escapeHtml(post.area || "Neighborhood")}</span>
+            ${post.lat && post.lon ? `<span class="text-tactical-emerald">MAP PINNED</span>` : `<span>AREA ONLY</span>`}
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    // Drop amber pins on the Leaflet map for geo-tagged posts
+    if (window.markersLayer) {
+      visible.forEach((p) => {
+        if (p.lat && p.lon) {
+          L.circleMarker([p.lat, p.lon], {
+            radius: 6,
+            color: "#F59E0B",
+            fillColor: "#F59E0B",
+            fillOpacity: 0.85,
+          })
+            .bindPopup(`<b>${escapeHtml(p.category)}</b><br/>${escapeHtml(p.text)}<br/><small>${escapeHtml(p.area)}</small>`)
+            .addTo(markersLayer);
+        }
+      });
+    }
+  }
+
+  async function loadPosts() {
+    try {
+      const res = await fetch("/api/posts");
+      const data = await res.json();
+      if (data.warning) {
+        // Local fallback if POSTS_KV isn't bound yet
+        cachedPosts = JSON.parse(localStorage.getItem("mr_agent_posts") || "[]");
+      } else {
+        cachedPosts = data.posts || [];
+      }
+    } catch {
+      cachedPosts = JSON.parse(localStorage.getItem("mr_agent_posts") || "[]");
+    }
+    renderPosts();
+  }
+
+  function openPostModal() {
+    document.getElementById("post-area-preview").textContent = currentGeo.area || "Active Sector";
+    const modal = document.getElementById("post-modal");
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+    document.getElementById("post-text").focus();
+  }
+
+  function closePostModal() {
+    const modal = document.getElementById("post-modal");
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+
+  document.getElementById("btn-open-post").addEventListener("click", openPostModal);
+  document.getElementById("btn-close-post").addEventListener("click", closePostModal);
+  document.getElementById("btn-cancel-post").addEventListener("click", closePostModal);
+  document.getElementById("feed-filter").addEventListener("change", renderPosts);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePostModal(); });
+
+  document.getElementById("post-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("btn-submit-post");
+    btn.disabled = true;
+    btn.textContent = "Publishing...";
+
+    const pinMap = document.getElementById("post-pin-map").checked;
+    const payload = {
+      category: document.getElementById("post-category").value,
+      text: document.getElementById("post-text").value.trim(),
+      area: currentGeo.area || "Neighborhood",
+      lat: pinMap ? currentGeo.lat : null,
+      lon: pinMap ? currentGeo.lon : null,
+    };
+
+    try {
+      const res = await fetch("/api/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      const created = data.post || { id: crypto.randomUUID(), ...payload, createdAt: new Date().toISOString() };
+      cachedPosts = [created, ...cachedPosts];
+      localStorage.setItem("mr_agent_posts", JSON.stringify(cachedPosts));
+      document.getElementById("post-form").reset();
+      closePostModal();
+      renderPosts();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Publish Update";
+    }
+  });
+
+  // Load feed on startup
+  loadPosts();
+</script>

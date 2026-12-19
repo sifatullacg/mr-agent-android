@@ -1,0 +1,185 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Validation Blueprints (Synchronized with firebase-blueprint.json) ---
+    function isValidUserProfile(data, expectedUid) {
+      return data.keys().hasAll(['uid', 'email', 'voiceLanguage', 'audioEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'voiceLanguage', 'voiceRate', 'audioEnabled', 'audioVolume', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == expectedUid
+        && data.uid == request.auth.uid
+        && isNonEmptyString(data.email, 254)
+        && isOptionalString(data, 'displayName', 120)
+        && data.voiceLanguage in ['en-US', 'bn-BD', 'hi-IN', 'ur-PK', 'ar-SA']
+        && (!('voiceRate' in data) || (data.voiceRate is number && data.voiceRate >= 0.7 && data.voiceRate <= 1.5))
+        && data.audioEnabled is bool
+        && (!('audioVolume' in data) || (data.audioVolume is number && data.audioVolume >= 0 && data.audioVolume <= 1))
+        && isNonEmptyString(data.createdAt, 64)
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidUserShortcut(data, expectedOwnerId, expectedId) {
+      return data.keys().hasAll(['id', 'ownerId', 'label', 'agent', 'executionTarget', 'prompt', 'category', 'pinned', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'label', 'description', 'agent', 'executionTarget', 'prompt', 'category', 'icon', 'pinned', 'autoRun', 'autoActivate', 'order', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == expectedId
+        && isValidId(data.ownerId)
+        && data.ownerId == expectedOwnerId
+        && data.ownerId == request.auth.uid
+        && isNonEmptyString(data.label, 64)
+        && isOptionalString(data, 'description', 200)
+        && isNonEmptyString(data.agent, 64)
+        && isNonEmptyString(data.executionTarget, 64)
+        && isNonEmptyString(data.prompt, 2000)
+        && data.category in ['health', 'security', 'logs', 'network', 'research', 'maintenance']
+        && isOptionalString(data, 'icon', 40)
+        && data.pinned is bool
+        && (!('autoRun' in data) || data.autoRun is bool)
+        && (!('autoActivate' in data) || data.autoActivate is bool)
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && isNonEmptyString(data.createdAt, 64)
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    function isValidCommunityPost(data, expectedId) {
+      return data.keys().hasAll(['id', 'authorId', 'authorName', 'category', 'text', 'area', 'createdAt'])
+        && data.keys().hasOnly(['id', 'authorId', 'authorName', 'category', 'text', 'area', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == expectedId
+        && isValidId(data.authorId)
+        && data.authorId == request.auth.uid
+        && isNonEmptyString(data.authorName, 80)
+        && isNonEmptyString(data.category, 48)
+        && isNonEmptyString(data.text, 600)
+        && data.area is string && data.area.size() <= 120
+        && isNonEmptyString(data.createdAt, 64);
+    }
+
+    function isValidEmergencyAlert(data, expectedId) {
+      return data.keys().hasAll(['id', 'senderId', 'sender', 'severity', 'category', 'title', 'message', 'area', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'senderId', 'sender', 'severity', 'category', 'title', 'message', 'area', 'status', 'resolvedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == expectedId
+        && isValidId(data.senderId)
+        && isNonEmptyString(data.sender, 80)
+        && data.severity in ['critical', 'warning', 'info']
+        && isNonEmptyString(data.category, 48)
+        && isNonEmptyString(data.title, 90)
+        && isNonEmptyString(data.message, 400)
+        && data.area is string && data.area.size() <= 120
+        && data.status in ['active', 'resolved']
+        && isOptionalString(data, 'resolvedBy', 128)
+        && isNonEmptyString(data.createdAt, 64)
+        && isNonEmptyString(data.updatedAt, 64);
+    }
+
+    // --- Collection Rules ---
+
+    // Private User Profile & Synced Settings (PII email strictly isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'voiceLanguage', 'voiceRate', 'audioEnabled', 'audioVolume', 'updatedAt']);
+      allow delete: if false;
+
+      // Owner-only customizable task dispatch shortcuts
+      match /shortcuts/{shortcutId} {
+        allow get: if isValidId(userId) && isValidId(shortcutId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(shortcutId)
+          && isOwner(userId)
+          && isValidUserShortcut(incoming(), userId, shortcutId);
+        allow update: if isValidId(userId) && isValidId(shortcutId)
+          && isOwner(userId)
+          && isValidUserShortcut(incoming(), userId, shortcutId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'description', 'agent', 'executionTarget', 'prompt', 'category', 'icon', 'pinned', 'autoRun', 'autoActivate', 'order', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(shortcutId) && isOwner(userId);
+      }
+    }
+
+    // Shared Neighborhood Community Feed (no PII fields)
+    match /community_posts/{postId} {
+      allow get: if isValidId(postId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.area is string && resource.data.area.size() <= 120;
+      allow create: if isValidId(postId)
+        && isVerifiedUser()
+        && isValidCommunityPost(incoming(), postId);
+      allow update: if false;
+      allow delete: if isValidId(postId)
+        && isVerifiedUser()
+        && existing().authorId == request.auth.uid;
+    }
+
+    // Shared Emergency Broadcast Alerts (action-based resolve with terminal-state lock)
+    match /emergency_alerts/{alertId} {
+      allow get: if isValidId(alertId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && resource.data.status in ['active', 'resolved'];
+      allow create: if isValidId(alertId)
+        && isVerifiedUser()
+        && isValidEmergencyAlert(incoming(), alertId)
+        && incoming().senderId == request.auth.uid
+        && incoming().status == 'active';
+      allow update: if isValidId(alertId)
+        && isVerifiedUser()
+        && isValidEmergencyAlert(incoming(), alertId)
+        && existing().status == 'active'
+        && incoming().status == 'resolved'
+        && incoming().senderId == existing().senderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().resolvedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedBy', 'updatedAt']);
+      allow delete: if isValidId(alertId)
+        && isVerifiedUser()
+        && existing().senderId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-tactical-bg: #070B12;
+  --color-tactical-surface: #0C121C;
+  --color-tactical-card: #111827;
+  --color-tactical-elevated: #151F2E;
+  --color-tactical-border: #1E2A3A;
+  --color-tactical-border-hover: #2A3A4F;
+  --color-tactical-accent: #10B981;
+  --color-tactical-cyan: #22D3EE;
+  --color-tactical-amber: #F59E0B;
+  --color-tactical-danger: #F43F5E;
+  --color-tactical-muted: #7C8EA6;
+}
+
+@layer base {
+  html,
+  body {
+    min-height: 100dvh;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+    background-color: #070B12;
+    color: #F1F5F9;
+  }
+
+  body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(16, 185, 129, 0.08), transparent),
+      linear-gradient(to right, rgba(30, 42, 58, 0.16) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(30, 42, 58, 0.16) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px, 28px 28px;
+    background-attachment: fixed;
+  }
+
+  .font-mono,
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes promptFlash {
+  0% {
+    opacity: 0.45;
+    transform: translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-prompt-flash {
+  animation: promptFlash 190ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.toolbar-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+
+.toolbar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.toolbar-scroll::-webkit-scrollbar-thumb {
+  background: #1E2A3A;
+  border-radius: 9999px;
+}
+
+.toolbar-scroll::-webkit-scrollbar-thumb:hover {
+  background: #2A3A4F;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0C121C;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1E2A3A;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
